@@ -25,11 +25,14 @@
     border: none; border-radius: 12px; padding: 12px 18px;
     font-size: 16px; color: #fff; cursor: pointer; margin: 4px 0;
   }
+  #createBtn { background: #e0a030; width: 100%; }
   #joinBtn { background: #1fb5a8; width: 100%; }
   #ytBtn { background: #d9534f; width: 100%; }
   .filebtn { background: #3d7ea6; display: block; width: 100%; text-align: center; }
   #file { display: none; }
   #sendBtn { background: #2e9e5b; width: 100%; }
+  #status { text-align: center; font-size: 18px; padding: 8px; border-radius: 12px; background: rgba(255,255,255,.1); }
+  #status.ok { background: rgba(46,158,91,.5); }
   .emojis { display: flex; justify-content: space-between; margin-top: 6px; }
   .emojis button { background: rgba(255,255,255,.15); font-size: 24px; padding: 8px 12px; margin: 0; }
   video { width: 100%; border-radius: 16px; background: #000; }
@@ -41,7 +44,9 @@
 </head>
 <body>
   <div class="box">
-    <input id="code" placeholder="كود الغرفة">
+    <div id="status">ما دخلتش أي غرفة</div>
+    <button id="createBtn" onclick="createRoom()">إنشاء غرفة جديدة</button>
+    <input id="code" placeholder="أو اكتب كود غرفة">
     <button id="joinBtn" onclick="join()">دخول</button>
   </div>
 
@@ -78,12 +83,40 @@
     let remote = false;
     let yt = null;
     let ytActive = false;
+    let joined = false;
 
     const tag = document.createElement('script');
     tag.src = 'https://www.youtube.com/iframe_api';
     document.head.appendChild(tag);
 
-    function join() { socket.emit('join', document.getElementById('code').value); }
+    function enter(code) {
+      socket.emit('join', code);
+      joined = true;
+      const s = document.getElementById('status');
+      s.textContent = 'أنت في الغرفة: ' + code + ' - ابعث الكود لصاحبك';
+      s.className = 'ok';
+    }
+
+    function createRoom() {
+      const code = String(Math.floor(1000 + Math.random() * 9000));
+      document.getElementById('code').value = code;
+      enter(code);
+    }
+
+    function join() {
+      const code = document.getElementById('code').value.trim();
+      if (!code) { alert('اكتب كود الغرفة'); return; }
+      enter(code);
+    }
+
+    socket.on('connect', () => {
+      if (joined) enter(document.getElementById('code').value);
+    });
+
+    function needRoom() {
+      if (!joined) { alert('ادخل غرفة أول'); return true; }
+      return false;
+    }
 
     function getId(url) {
       const m = url.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11})/);
@@ -104,6 +137,7 @@
     }
 
     function loadYT() {
+      if (needRoom()) return;
       const id = getId(document.getElementById('yt').value);
       if (!id) { alert('الرابط غير صحيح'); return; }
       showYT(id);
@@ -148,6 +182,7 @@
     });
 
     function send() {
+      if (needRoom()) return;
       const m = document.getElementById('msg').value;
       if (!m) return;
       socket.emit('chat', m);
@@ -155,6 +190,7 @@
       document.getElementById('msg').value = '';
     }
     function emo(e) {
+      if (needRoom()) return;
       socket.emit('chat', e);
       add('أنا: ' + e);
     }
