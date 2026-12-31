@@ -1,14 +1,67 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
-<head><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="UTF-8"><title>غرفة المشاهدة</title></head>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="UTF-8">
+<title>غرفة المشاهدة</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 12px; min-height: 100vh;
+    font-family: sans-serif; color: #fff;
+    background: linear-gradient(rgba(5,25,22,.75), rgba(5,25,22,.85)), url('bg.jpg') center/cover fixed;
+  }
+  .box {
+    background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.15);
+    border-radius: 16px; padding: 12px; margin-bottom: 12px;
+    backdrop-filter: blur(6px);
+  }
+  input[type=text], #code, #msg {
+    width: 100%; padding: 12px; border-radius: 12px; border: none;
+    background: rgba(255,255,255,.15); color: #fff; font-size: 16px; margin-bottom: 8px;
+  }
+  ::placeholder { color: #cfe; }
+  button, .filebtn {
+    border: none; border-radius: 12px; padding: 12px 18px;
+    font-size: 16px; color: #fff; cursor: pointer; margin: 4px 0;
+  }
+  #joinBtn { background: #1fb5a8; width: 100%; }
+  .filebtn { background: #3d7ea6; display: inline-block; width: 100%; text-align: center; }
+  #file { display: none; }
+  #sendBtn { background: #2e9e5b; width: 100%; }
+  .emojis { display: flex; justify-content: space-between; margin-top: 6px; }
+  .emojis button { background: rgba(255,255,255,.15); font-size: 24px; padding: 8px 12px; margin: 0; }
+  video { width: 100%; border-radius: 16px; background: #000; }
+  #chat { max-height: 180px; overflow-y: auto; margin-bottom: 8px; }
+  #chat div { background: rgba(31,181,168,.25); border-radius: 10px; padding: 6px 10px; margin: 4px 0; }
+</style>
+</head>
 <body>
-  <input id="code" placeholder="كود الغرفة">
-  <button onclick="join()">دخول</button>
-  <input type="file" id="file" accept="video/*">
-  <video id="v" controls width="600"></video>
-  <div id="chat"></div>
-  <input id="msg" placeholder="رسالة">
-  <button onclick="send()">إرسال</button>
+  <div class="box">
+    <input id="code" placeholder="كود الغرفة">
+    <button id="joinBtn" onclick="join()">دخول</button>
+    <label class="filebtn" for="file">اختيار فيلم</label>
+    <input type="file" id="file" accept="video/*">
+  </div>
+
+  <div class="box">
+    <video id="v" controls playsinline></video>
+  </div>
+
+  <div class="box">
+    <div id="chat"></div>
+    <input id="msg" placeholder="رسالة">
+    <button id="sendBtn" onclick="send()">إرسال</button>
+    <div class="emojis">
+      <button onclick="emo('😂')">😂</button>
+      <button onclick="emo('😍')">😍</button>
+      <button onclick="emo('😮')">😮</button>
+      <button onclick="emo('😢')">😢</button>
+      <button onclick="emo('🔥')">🔥</button>
+    </div>
+  </div>
+
   <script src="/socket.io/socket.io.js"></script>
   <script>
     const socket = io();
@@ -39,14 +92,22 @@
 
     function send() {
       const m = document.getElementById('msg').value;
+      if (!m) return;
       socket.emit('chat', m);
       add('أنا: ' + m);
+      document.getElementById('msg').value = '';
+    }
+    function emo(e) {
+      socket.emit('chat', e);
+      add('أنا: ' + e);
     }
     socket.on('chat', (m) => add('صديق: ' + m));
     function add(t) {
       const p = document.createElement('div');
       p.textContent = t;
-      document.getElementById('chat').appendChild(p);
+      const c = document.getElementById('chat');
+      c.appendChild(p);
+      c.scrollTop = c.scrollHeight;
     }
   </script>
 </body>
