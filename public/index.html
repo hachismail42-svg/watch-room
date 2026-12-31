@@ -15,9 +15,8 @@
     background: rgba(255,255,255,.08);
     border: 1px solid rgba(255,255,255,.15);
     border-radius: 16px; padding: 12px; margin-bottom: 12px;
-    backdrop-filter: blur(6px);
   }
-  input[type=text], #code, #msg {
+  #code, #msg, #yt {
     width: 100%; padding: 12px; border-radius: 12px; border: none;
     background: rgba(255,255,255,.15); color: #fff; font-size: 16px; margin-bottom: 8px;
   }
@@ -27,12 +26,15 @@
     font-size: 16px; color: #fff; cursor: pointer; margin: 4px 0;
   }
   #joinBtn { background: #1fb5a8; width: 100%; }
-  .filebtn { background: #3d7ea6; display: inline-block; width: 100%; text-align: center; }
+  #ytBtn { background: #d9534f; width: 100%; }
+  .filebtn { background: #3d7ea6; display: block; width: 100%; text-align: center; }
   #file { display: none; }
   #sendBtn { background: #2e9e5b; width: 100%; }
   .emojis { display: flex; justify-content: space-between; margin-top: 6px; }
   .emojis button { background: rgba(255,255,255,.15); font-size: 24px; padding: 8px 12px; margin: 0; }
   video { width: 100%; border-radius: 16px; background: #000; }
+  #player { width: 100%; display: none; }
+  #player iframe { width: 100%; border-radius: 16px; }
   #chat { max-height: 180px; overflow-y: auto; margin-bottom: 8px; }
   #chat div { background: rgba(31,181,168,.25); border-radius: 10px; padding: 6px 10px; margin: 4px 0; }
 </style>
@@ -41,11 +43,17 @@
   <div class="box">
     <input id="code" placeholder="كود الغرفة">
     <button id="joinBtn" onclick="join()">دخول</button>
-    <label class="filebtn" for="file">اختيار فيلم</label>
+  </div>
+
+  <div class="box">
+    <input id="yt" placeholder="رابط يوتيوب">
+    <button id="ytBtn" onclick="loadYT()">تشغيل الرابط</button>
+    <label class="filebtn" for="file">أو اختيار فيلم من الهاتف</label>
     <input type="file" id="file" accept="video/*">
   </div>
 
   <div class="box">
+    <div id="player"></div>
     <video id="v" controls playsinline></video>
   </div>
 
@@ -66,16 +74,57 @@
   <script>
     const socket = io();
     const v = document.getElementById('v');
+    const playerDiv = document.getElementById('player');
     let remote = false;
+    let yt = null;
+    let ytActive = false;
+
+    const tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    document.head.appendChild(tag);
 
     function join() { socket.emit('join', document.getElementById('code').value); }
 
+    function getId(url) {
+      const m = url.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11})/);
+      return m ? m[1] : null;
+    }
+
+    function showYT(id) {
+      ytActive = true;
+      v.pause();
+      v.style.display = 'none';
+      playerDiv.style.display = 'block';
+      if (yt) { yt.loadVideoById(id); return; }
+      yt = new YT.Player('player', {
+        videoId: id, width: '100%', height: '220',
+        playerVars: { playsinline: 1 },
+        events: { onStateChange: onYT }
+      });
+    }
+
+    function loadYT() {
+      const id = getId(document.getElementById('yt').value);
+      if (!id) { alert('الرابط غير صحيح'); return; }
+      showYT(id);
+      socket.emit('video', { type: 'load', id: id });
+    }
+
+    function onYT(e) {
+      if (remote) return;
+      if (e.data === 1) socket.emit('video', { type: 'play', time: yt.getCurrentTime() });
+      if (e.data === 2) socket.emit('video', { type: 'pause', time: yt.getCurrentTime() });
+    }
+
     document.getElementById('file').onchange = (e) => {
+      ytActive = false;
+      playerDiv.style.display = 'none';
+      v.style.display = 'block';
       v.src = URL.createObjectURL(e.target.files[0]);
     };
 
     function emitVideo(type) {
-      if (remote) return;
+      if (remote || ytActive) return;
       socket.emit('video', { type, time: v.currentTime });
     }
     v.onplay = () => emitVideo('play');
@@ -83,11 +132,19 @@
     v.onseeked = () => emitVideo('seek');
 
     socket.on('video', (d) => {
+      if (d.type === 'load') { showYT(d.id); return; }
       remote = true;
-      v.currentTime = d.time;
-      if (d.type === 'play') v.play();
-      if (d.type === 'pause') v.pause();
-      setTimeout(() => remote = false, 300);
+      if (ytActive && yt) {
+        yt.seekTo(d.time, true);
+        if (d.type === 'play') yt.playVideo();
+        if (d.type === 'pause') yt.pauseVideo();
+        setTimeout(() => remote = false, 800);
+      } else {
+        v.currentTime = d.time;
+        if (d.type === 'play') v.play();
+        if (d.type === 'pause') v.pause();
+        setTimeout(() => remote = false, 300);
+      }
     });
 
     function send() {
