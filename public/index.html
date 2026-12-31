@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head><meta charset="UTF-8"><title>غرفة المشاهدة</title></head>
+<body>
+  <input id="code" placeholder="كود الغرفة">
+  <button onclick="join()">دخول</button>
+  <input type="file" id="file" accept="video/*">
+  <video id="v" controls width="600"></video>
+  <div id="chat"></div>
+  <input id="msg" placeholder="رسالة">
+  <button onclick="send()">إرسال</button>
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    const v = document.getElementById('v');
+    let remote = false;
+
+    function join() { socket.emit('join', document.getElementById('code').value); }
+
+    document.getElementById('file').onchange = (e) => {
+      v.src = URL.createObjectURL(e.target.files[0]);
+    };
+
+    function emitVideo(type) {
+      if (remote) return;
+      socket.emit('video', { type, time: v.currentTime });
+    }
+    v.onplay = () => emitVideo('play');
+    v.onpause = () => emitVideo('pause');
+    v.onseeked = () => emitVideo('seek');
+
+    socket.on('video', (d) => {
+      remote = true;
+      v.currentTime = d.time;
+      if (d.type === 'play') v.play();
+      if (d.type === 'pause') v.pause();
+      setTimeout(() => remote = false, 300);
+    });
+
+    function send() {
+      const m = document.getElementById('msg').value;
+      socket.emit('chat', m);
+      add('أنا: ' + m);
+    }
+    socket.on('chat', (m) => add('صديق: ' + m));
+    function add(t) {
+      const p = document.createElement('div');
+      p.textContent = t;
+      document.getElementById('chat').appendChild(p);
+    }
+  </script>
+</body>
+</html>
