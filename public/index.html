@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta charset="UTF-8">
 <title>غرفة المشاهدة</title>
 <style>
@@ -31,15 +31,43 @@
   .filebtn { background: #3d7ea6; display: block; width: 100%; text-align: center; }
   #file { display: none; }
   #sendBtn { background: #2e9e5b; width: 100%; }
-  #status { text-align: center; font-size: 18px; padding: 8px; border-radius: 12px; background: rgba(255,255,255,.1); }
+  #status { text-align: center; font-size: 18px; padding: 8px; border-radius: 12px; background: rgba(255,255,255,.1); margin-bottom: 6px; }
   #status.ok { background: rgba(46,158,91,.5); }
   .emojis { display: flex; justify-content: space-between; margin-top: 6px; }
   .emojis button { background: rgba(255,255,255,.15); font-size: 24px; padding: 8px 12px; margin: 0; }
-  video { width: 100%; border-radius: 16px; background: #000; }
-  #player { width: 100%; display: none; }
-  #player iframe { width: 100%; border-radius: 16px; }
+
+  #stage { position: relative; border-radius: 16px; overflow: hidden; background: #000; }
+  #stage video { width: 100%; display: block; background: #000; }
+  #player, #player iframe { width: 100%; display: none; }
+  #fsBtn {
+    position: absolute; top: 8px; left: 8px; z-index: 5;
+    background: rgba(0,0,0,.55); padding: 6px 12px; font-size: 20px; margin: 0;
+  }
+  #toasts {
+    display: none; position: absolute; bottom: 70px; right: 10px; left: 10px;
+    z-index: 6; flex-direction: column; gap: 6px; pointer-events: none;
+  }
+  .toast { background: rgba(0,0,0,.65); padding: 8px 12px; border-radius: 12px; font-size: 18px; align-self: flex-start; }
+  .fsbar {
+    display: none; position: absolute; bottom: 12px; right: 10px; left: 10px;
+    z-index: 6; justify-content: center; gap: 8px;
+  }
+  .fsbar button { background: rgba(0,0,0,.55); font-size: 24px; padding: 6px 12px; margin: 0; }
+
+  #stage.full {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    width: 100vw; height: 100vh; height: 100dvh;
+    z-index: 1000; border-radius: 0;
+  }
+  #stage.full video, #stage.full #player, #stage.full iframe {
+    width: 100% !important; height: 100% !important; object-fit: contain;
+  }
+  #stage.full #toasts { display: flex; }
+  #stage.full .fsbar { display: flex; }
+
   #chat { max-height: 180px; overflow-y: auto; margin-bottom: 8px; }
   #chat div { background: rgba(31,181,168,.25); border-radius: 10px; padding: 6px 10px; margin: 4px 0; }
+  #chat div.sys { background: rgba(224,160,48,.3); }
 </style>
 </head>
 <body>
@@ -58,8 +86,19 @@
   </div>
 
   <div class="box">
-    <div id="player"></div>
-    <video id="v" controls playsinline></video>
+    <div id="stage">
+      <div id="player"></div>
+      <video id="v" controls playsinline controlsList="nofullscreen"></video>
+      <button id="fsBtn" onclick="toggleFull()">⛶</button>
+      <div id="toasts"></div>
+      <div class="fsbar">
+        <button onclick="emo('😂')">😂</button>
+        <button onclick="emo('😍')">😍</button>
+        <button onclick="emo('😮')">😮</button>
+        <button onclick="emo('😢')">😢</button>
+        <button onclick="emo('🔥')">🔥</button>
+      </div>
+    </div>
   </div>
 
   <div class="box">
@@ -80,21 +119,29 @@
     const socket = io();
     const v = document.getElementById('v');
     const playerDiv = document.getElementById('player');
+    const stage = document.getElementById('stage');
     let remote = false;
     let yt = null;
     let ytActive = false;
     let joined = false;
+    let roomCode = '';
+    let peopleCount = 1;
 
     const tag = document.createElement('script');
     tag.src = 'https://www.youtube.com/iframe_api';
     document.head.appendChild(tag);
 
+    function updateStatus() {
+      const s = document.getElementById('status');
+      s.textContent = 'الغرفة: ' + roomCode + ' - الموجودين: ' + peopleCount;
+      s.className = 'ok';
+    }
+
     function enter(code) {
+      roomCode = code;
       socket.emit('join', code);
       joined = true;
-      const s = document.getElementById('status');
-      s.textContent = 'أنت في الغرفة: ' + code + ' - ابعث الكود لصاحبك';
-      s.className = 'ok';
+      updateStatus();
     }
 
     function createRoom() {
@@ -109,9 +156,10 @@
       enter(code);
     }
 
-    socket.on('connect', () => {
-      if (joined) enter(document.getElementById('code').value);
-    });
+    socket.on('connect', () => { if (joined) socket.emit('join', roomCode); });
+    socket.on('count', (n) => { peopleCount = n; if (joined) updateStatus(); });
+    socket.on('joined', () => sys('👋 واحد دخل الغرفة'));
+    socket.on('left', () => sys('🚪 واحد خرج من الغرفة'));
 
     function needRoom() {
       if (!joined) { alert('ادخل غرفة أول'); return true; }
@@ -131,7 +179,7 @@
       if (yt) { yt.loadVideoById(id); return; }
       yt = new YT.Player('player', {
         videoId: id, width: '100%', height: '220',
-        playerVars: { playsinline: 1 },
+        playerVars: { playsinline: 1, fs: 0 },
         events: { onStateChange: onYT }
       });
     }
@@ -181,26 +229,61 @@
       }
     });
 
+    function toggleFull() {
+      if (stage.classList.contains('full')) exitFull(); else enterFull();
+    }
+    function enterFull() {
+      stage.classList.add('full');
+      if (stage.requestFullscreen) stage.requestFullscreen().catch(() => {});
+    }
+    function exitFull() {
+      stage.classList.remove('full');
+      if (document.fullscreenElement) document.exitFullscreen();
+    }
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement) stage.classList.remove('full');
+    });
+
+    function toast(t) {
+      const d = document.createElement('div');
+      d.className = 'toast';
+      d.textContent = t;
+      const box = document.getElementById('toasts');
+      box.appendChild(d);
+      setTimeout(() => d.remove(), 5000);
+    }
+
+    function sys(t) {
+      const p = document.createElement('div');
+      p.className = 'sys';
+      p.textContent = t;
+      const c = document.getElementById('chat');
+      c.appendChild(p);
+      c.scrollTop = c.scrollHeight;
+      toast(t);
+    }
+
     function send() {
       if (needRoom()) return;
       const m = document.getElementById('msg').value;
       if (!m) return;
       socket.emit('chat', m);
-      add('أنا: ' + m);
+      add('أنا: ' + m, false);
       document.getElementById('msg').value = '';
     }
     function emo(e) {
       if (needRoom()) return;
       socket.emit('chat', e);
-      add('أنا: ' + e);
+      add('أنا: ' + e, false);
     }
-    socket.on('chat', (m) => add('صديق: ' + m));
-    function add(t) {
+    socket.on('chat', (m) => add('صديق: ' + m, true));
+    function add(t, friend) {
       const p = document.createElement('div');
       p.textContent = t;
       const c = document.getElementById('chat');
       c.appendChild(p);
       c.scrollTop = c.scrollHeight;
+      if (friend) toast(t);
     }
   </script>
 </body>
